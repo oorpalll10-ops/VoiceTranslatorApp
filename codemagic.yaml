@@ -8,19 +8,20 @@ workflows:
         script: |
           set -e
           curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
-          bash dotnet-install.sh --channel 10.0
+          bash dotnet-install.sh --version 10.0.100
       - name: Install MAUI iOS workload
         script: |
           set -e
           export PATH="$HOME/.dotnet:$PATH"
           export DOTNET_ROOT="$HOME/.dotnet"
-          dotnet workload restore VoiceTranslatorApp/VoiceTranslatorApp.csproj
+          dotnet workload install maui-ios --version 10.0.100
+          dotnet restore VoiceTranslatorApp/VoiceTranslatorApp.csproj
       - name: Build and Package IPA
         script: |
           set -e
           export PATH="$HOME/.dotnet:$PATH"
           export DOTNET_ROOT="$HOME/.dotnet"
-          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 /p:ArchiveOnBuild=false /p:EnableCodeSigning=false /p:IgnoreXcodeVersionMismatch=true
+          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore /p:ArchiveOnBuild=false /p:EnableCodeSigning=false
           mkdir -p Payload
           cp -r VoiceTranslatorApp/bin/Release/net10.0-ios/ios-arm64/VoiceTranslatorApp.app Payload/
           zip -r VoiceTranslatorApp.ipa Payload
