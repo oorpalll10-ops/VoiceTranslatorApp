@@ -188,7 +188,8 @@ final class SpeechManager: ObservableObject {
         
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = AVSpeechUtterance.defaultSpeechRate
+        utterance.rate = 0.5
         synthesizer.speak(utterance)
     }
 }
+
