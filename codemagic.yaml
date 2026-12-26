@@ -1,0 +1,23 @@
+workflows:
+  ios-ipa-build:
+    name: Build iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: Setup .NET 10
+        script: |
+          curl -sSL https://dot.net | bash /dev/stdin --channel 10.0
+          export PATH="$HOME/.dotnet:$PATH"
+      - name: Install MAUI iOS workload
+        script: |
+          export PATH="$HOME/.dotnet:$PATH"
+          dotnet workload install ios
+      - name: Build and Package IPA
+        script: |
+          export PATH="$HOME/.dotnet:$PATH"
+          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 /p:ArchiveOnBuild=false /p:EnableCodeSigning=false
+          mkdir -p Payload
+          cp -r VoiceTranslatorApp/bin/Release/net10.0-ios/ios-arm64/VoiceTranslatorApp.app Payload/
+          zip -r VoiceTranslatorApp.ipa Payload
+    artifacts:
+      - VoiceTranslatorApp.ipa
