@@ -144,11 +144,12 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         onLive?("Слушаю...")
         resetAndStartListening()
         
+        let targetLangName = isRuToEn ? "English" : "Russian"
         let sl = isRuToEn ? "ru" : "en"
         let tl = isRuToEn ? "en" : "ru"
         let voiceLang = isRuToEn ? "en-US" : "ru-RU"
         
-        fetchTranslation(text: phrase, from: sl, to: tl) { [weak self] translated in
+        askAIAgentToTranslate(text: phrase, targetLanguage: targetLangName, sl: sl, tl: tl) { [weak self] translated in
             guard let self = self, self.isRunning else { return }
             DispatchQueue.main.async {
                 self.onDone?(phrase, translated)
@@ -157,8 +158,55 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         }
     }
     
-    private func fetchTranslation(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
+    private func askAIAgentToTranslate(text: String, targetLanguage: String, sl: String, tl: String, completion: @escaping (String) -> Void) {
         activeNetworkTask?.cancel()
+        
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "text." + "pollinations.ai"
+        components.path = "/openai"
+        
+        guard let url = components.url else {
+            fetchFallbackTranslation(text: text, from: sl, to: tl, completion: completion)
+            return
+        }
+        
+        let systemPrompt = "You are a simultaneous voice interpreter. Fix any speech-to-text recognition typos using context, and translate the user's phrase naturally into \(targetLanguage). Reply ONLY with the final translated text, without quotes, notes, or explanations."
+        
+        let payload: [String: Any] = [
+            "model": "openai",
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": text]
+            ],
+            "temperature": 0.3
+        ]
+        
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 4.5
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        
+        activeNetworkTask = URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let self = self else { return }
+            if let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let choices = json["choices"] as? [[String: Any]],
+               let message = choices.first?["message"] as? [String: Any],
+               let content = message["content"] as? String {
+                let cleaned = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty {
+                    completion(cleaned)
+                    return
+                }
+            }
+            self.fetchFallbackTranslation(text: text, from: sl, to: tl, completion: completion)
+        }
+        activeNetworkTask?.resume()
+    }
+    
+    private func fetchFallbackTranslation(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "translate." + "googleapis.com"
@@ -176,41 +224,14 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         req.timeoutInterval = 3.0
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
         
-        activeNetworkTask = URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
-            guard let self = self else { return }
+        URLSession.shared.dataTask(with: req) { data, _, _ in
             if let data = data,
                let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
                let sentences = json.first as? [[Any]] {
                 let translated = sentences.compactMap { $0.first as? String }.joined()
                 if !translated.isEmpty {
                     completion(translated)
-                    return
                 }
-            }
-            self.fetchBackupTranslation(text: text, from: from, to: to, completion: completion)
-        }
-        activeNetworkTask?.resume()
-    }
-    
-    private func fetchBackupTranslation(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
-        var backup = URLComponents()
-        backup.scheme = "https"
-        backup.host = "api.mymemory.translated.net"
-        backup.path = "/get"
-        let pair = from + "|" + to
-        backup.queryItems = [
-            URLQueryItem(name: "q", value: text),
-            URLQueryItem(name: "langpair", value: pair)
-        ]
-        guard let backupUrl = backup.url else { return }
-        
-        URLSession.shared.dataTask(with: backupUrl) { bData, _, _ in
-            if let bData = bData,
-               let dict = try? JSONSerialization.jsonObject(with: bData) as? [String: Any],
-               let resp = dict["responseData"] as? [String: Any],
-               let translated = resp["translatedText"] as? String,
-               !translated.isEmpty {
-                completion(translated)
             }
         }.resume()
     }
@@ -221,7 +242,7 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = 0.55
+        utterance.rate = 0.70
         synthesizer.speak(utterance)
     }
 }
