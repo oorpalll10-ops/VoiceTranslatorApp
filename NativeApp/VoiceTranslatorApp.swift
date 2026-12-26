@@ -179,7 +179,7 @@ final class SpeechManager: ObservableObject {
             }
         }
     }
-    
+}
     func startRecording(localeId: String, onResult: @escaping (String) -> Void) {
         stopRecording()
         let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId))
