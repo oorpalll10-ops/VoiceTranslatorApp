@@ -1,4 +1,4 @@
-﻿#if IOS
+#if IOS
 using AVFoundation;
 using Foundation;
 using Speech;
@@ -10,7 +10,7 @@ public class IosVoiceService
     private readonly AVAudioEngine _audioEngine = new();
     private SFSpeechAudioBufferRecognitionRequest? _recognitionRequest;
     private SFSpeechRecognitionTask? _recognitionTask;
-    private readonly SFSpeechRecognizer _speechRecognizer = new(new NSLocale("ru-RU"));
+    private SFSpeechRecognizer? _speechRecognizer;
     private readonly AVSpeechSynthesizer _synthesizer = new();
 
     public async Task<bool> RequestPermissionsAsync()
@@ -25,6 +25,8 @@ public class IosVoiceService
 
     public void StartListening(Action<string> onTextRecognized)
     {
+        _speechRecognizer ??= new SFSpeechRecognizer(new NSLocale("ru-RU"));
+
         var audioSession = AVAudioSession.SharedInstance();
         audioSession.SetCategory(AVAudioSessionCategory.PlayAndRecord, AVAudioSessionCategoryOptions.DefaultToSpeaker);
         audioSession.SetActive(true);
