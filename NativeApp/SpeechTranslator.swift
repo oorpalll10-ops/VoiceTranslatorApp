@@ -113,7 +113,7 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
                     guard self.sessionGeneration == activeGen else { return }
                     self.currentTranscript = text
                     self.onLive?(text)
-                    self.scheduleOneSecondTimer()
+                    self.scheduleThreeSecondTimer()
                 }
             }
             
@@ -127,9 +127,9 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         }
     }
     
-    private func scheduleOneSecondTimer() {
+    private func scheduleThreeSecondTimer() {
         pauseTimer?.invalidate()
-        let timer = Timer(timeInterval: 1.0, repeats: false) { [weak self] _ in
+        let timer = Timer(timeInterval: 3.0, repeats: false) { [weak self] _ in
             self?.finishPhraseAndTranslate()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -141,7 +141,6 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         let phrase = currentTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phrase.isEmpty else { return }
         
-        // Сразу обнуляем буфер и перезапускаем прослушивание для следующей фразы с чистого листа
         onLive?("Слушаю...")
         resetAndStartListening()
         
@@ -222,7 +221,7 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = 0.45 // Спокойный, разборчивый темп речи
+        utterance.rate = 0.55
         synthesizer.speak(utterance)
     }
 }
