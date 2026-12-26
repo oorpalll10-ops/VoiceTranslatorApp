@@ -1,27 +1,17 @@
 workflows:
   ios-ipa-build:
-    name: Build iOS IPA
+    name: Build Native iOS IPA
     instance_type: mac_mini_m2
-    max_build_duration: 30
+    max_build_duration: 20
     scripts:
-      - name: Setup .NET 10
+      - name: Generate Xcode project and Build
         script: |
           set -e
-          curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
-          bash dotnet-install.sh --version 10.0.100
-      - name: Install MAUI iOS workload
-        script: |
-          set -e
-          export PATH="$HOME/.dotnet:$PATH"
-          export DOTNET_ROOT="$HOME/.dotnet"
-          dotnet workload install maui-ios --version 10.0.100
-      - name: Build and Package IPA
-        script: |
-          set -e
-          export PATH="$HOME/.dotnet:$PATH"
-          export DOTNET_ROOT="$HOME/.dotnet"
-          dotnet restore VoiceTranslatorApp/VoiceTranslatorApp.csproj -r ios-arm64 -p:TargetFrameworks=net10.0-ios
-          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore -p:TargetFrameworks=net10.0-ios /p:BuildIpa=true /p:EnableCodeSigning=false /p:ValidateXcodeVersion=false /p:UseInterpreter=true /p:MtouchLink=None
-          find VoiceTranslatorApp/bin/Release -name "*.ipa" -exec cp {} VoiceTranslatorApp.ipa \;
+          cd NativeApp
+          xcodegen generate
+          xcodebuild -project VoiceTranslatorApp.xcodeproj -scheme VoiceTranslatorApp -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/VoiceTranslatorApp.app Payload/
+          zip -r ../VoiceTranslatorApp.ipa Payload
     artifacts:
       - VoiceTranslatorApp.ipa
