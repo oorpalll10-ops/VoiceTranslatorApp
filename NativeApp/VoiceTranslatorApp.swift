@@ -263,7 +263,7 @@ final class LiveTranslatorManager: ObservableObject {
         
         var components = URLComponents()
         components.scheme = "https"
-        components.host = "translate." + "googleapis.com"
+        components.host = "translate.googleapis.com"
         components.path = "/translate_a/single"
         components.queryItems = [
             URLQueryItem(name: "client", value: "gtx"),
