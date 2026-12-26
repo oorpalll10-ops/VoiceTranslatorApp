@@ -108,24 +108,61 @@ struct ContentView: View {
         .padding(24)
     }
     
-    func translateText(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
-        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://googleapis.com") else {
+       func translateText(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "https://googleapis.com"
+        components.path = "/translate_a/single"
+        components.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: from),
+            URLQueryItem(name: "tl", value: to),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: text)
+        ]
+        
+        guard let url = components.url else {
             completion("Ошибка ссылки")
             return
         }
+        
         URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
-                  let sentences = json.first as? [[Any]] else {
-                completion("Ошибка перевода (проверьте интернет)")
+            if let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+               let sentences = json.first as? [[Any]] {
+                let translated = sentences.compactMap { $0.first as? String }.joined()
+                if !translated.isEmpty {
+                    completion(translated)
+                    return
+                }
+            }
+            
+            // Резервный бесплатный переводчик (MyMemory API), если Google недоступен
+            var backup = URLComponents()
+            backup.scheme = "https"
+            backup.host = "api.mymemory.translated.net"
+            backup.path = "/get"
+            backup.queryItems = [
+                URLQueryItem(name: "q", value: text),
+                URLQueryItem(name: "langpair", value: "\(from)|\(to)")
+            ]
+            guard let backupUrl = backup.url else {
+                completion("Ошибка резервной ссылки")
                 return
             }
-            let translated = sentences.compactMap { $0.first as? String }.joined()
-            completion(translated)
+            URLSession.shared.dataTask(with: backupUrl) { bData, _, _ in
+                if let bData = bData,
+                   let dict = try? JSONSerialization.jsonObject(with: bData) as? [String: Any],
+                   let resp = dict["responseData"] as? [String: Any],
+                   let translated = resp["translatedText"] as? String {
+                    completion(translated)
+                } else {
+                    completion("Нет связи с сервером перевода")
+                }
+            }.resume()
         }.resume()
     }
-}
+
 
 final class SpeechManager: ObservableObject {
     private let audioEngine = AVAudioEngine()
