@@ -111,7 +111,7 @@ struct ContentView: View {
     func translateText(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
         var components = URLComponents()
         components.scheme = "https"
-        components.host = "https://googleapis.com"
+        components.host = "translate.googleapis.com"
         components.path = "/translate_a/single"
         components.queryItems = [
             URLQueryItem(name: "client", value: "gtx"),
