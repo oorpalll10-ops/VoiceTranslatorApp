@@ -13,11 +13,13 @@ workflows:
         script: |
           set -e
           export PATH="$HOME/.dotnet:$PATH"
-          dotnet workload install maui-ios
+          export DOTNET_ROOT="$HOME/.dotnet"
+          dotnet workload restore VoiceTranslatorApp/VoiceTranslatorApp.csproj
       - name: Build and Package IPA
         script: |
           set -e
           export PATH="$HOME/.dotnet:$PATH"
+          export DOTNET_ROOT="$HOME/.dotnet"
           dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 /p:ArchiveOnBuild=false /p:EnableCodeSigning=false
           mkdir -p Payload
           cp -r VoiceTranslatorApp/bin/Release/net10.0-ios/ios-arm64/VoiceTranslatorApp.app Payload/
