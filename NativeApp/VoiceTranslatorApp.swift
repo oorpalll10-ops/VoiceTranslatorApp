@@ -108,7 +108,7 @@ struct ContentView: View {
         .padding(24)
     }
     
-       func translateText(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
+    func translateText(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "https://googleapis.com"
@@ -137,7 +137,6 @@ struct ContentView: View {
                 }
             }
             
-            // Резервный бесплатный переводчик (MyMemory API), если Google недоступен
             var backup = URLComponents()
             backup.scheme = "https"
             backup.host = "api.mymemory.translated.net"
@@ -162,7 +161,7 @@ struct ContentView: View {
             }.resume()
         }.resume()
     }
-
+}
 
 final class SpeechManager: ObservableObject {
     private let audioEngine = AVAudioEngine()
@@ -179,7 +178,7 @@ final class SpeechManager: ObservableObject {
             }
         }
     }
-}
+    
     func startRecording(localeId: String, onResult: @escaping (String) -> Void) {
         stopRecording()
         let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId))
@@ -229,4 +228,3 @@ final class SpeechManager: ObservableObject {
         synthesizer.speak(utterance)
     }
 }
-
