@@ -2,7 +2,7 @@ import Foundation
 import Speech
 import AVFoundation
 
-final class LiveTranslatorManager: NSObject, ObservableObject {
+final class LiveTranslatorManager: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var audioEngine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -11,12 +11,18 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
     private var pauseTimer: Timer?
     private var currentTranscript = ""
     private var isRunning = false
+    private var isBusyTranslating = false
     private var isRuToEn = true
     private var activeNetworkTask: URLSessionDataTask?
     private var sessionGeneration = 0
     
     private var onLive: ((String) -> Void)?
     private var onDone: ((String, String) -> Void)?
+    
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
     
     func requestPermissions(completion: @escaping (Bool) -> Void) {
         SFSpeechRecognizer.requestAuthorization { status in
@@ -33,18 +39,21 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         self.onLive = onLiveText
         self.onDone = onTranslated
         self.isRunning = true
+        self.isBusyTranslating = false
         resetAndStartListening()
     }
     
     func switchLanguage(isRuToEn: Bool) {
         self.isRuToEn = isRuToEn
         if isRunning {
+            isBusyTranslating = false
             resetAndStartListening()
         }
     }
     
     func stop() {
         isRunning = false
+        isBusyTranslating = false
         sessionGeneration += 1
         pauseTimer?.invalidate()
         pauseTimer = nil
@@ -75,10 +84,13 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         pauseTimer?.invalidate()
         pauseTimer = nil
         currentTranscript = ""
+        isBusyTranslating = false
         cleanUpEngine()
         
+        onLive?("Слушаю...")
+        
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         try? session.setActive(true, options: .notifyOthersOnDeactivation)
         
         let engine = AVAudioEngine()
@@ -105,21 +117,21 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId))
         
         task = recognizer?.recognitionTask(with: req) { [weak self] result, error in
-            guard let self = self, self.isRunning, self.sessionGeneration == activeGen else { return }
+            guard let self = self, self.isRunning, !self.isBusyTranslating, self.sessionGeneration == activeGen else { return }
             
             if let result = result {
                 let text = result.bestTranscription.formattedString
                 DispatchQueue.main.async {
-                    guard self.sessionGeneration == activeGen else { return }
+                    guard self.sessionGeneration == activeGen, !self.isBusyTranslating else { return }
                     self.currentTranscript = text
                     self.onLive?(text)
                     self.scheduleThreeSecondTimer()
                 }
             }
             
-            if error != nil && self.isRunning && self.sessionGeneration == activeGen {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    if self.isRunning && self.sessionGeneration == activeGen {
+            if error != nil && self.isRunning && !self.isBusyTranslating && self.sessionGeneration == activeGen {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    if self.isRunning && !self.isBusyTranslating && self.sessionGeneration == activeGen {
                         self.resetAndStartListening()
                     }
                 }
@@ -138,11 +150,15 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
     
     private func finishPhraseAndTranslate() {
         pauseTimer?.invalidate()
+        guard !isBusyTranslating else { return }
+        
         let phrase = currentTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phrase.isEmpty else { return }
         
-        onLive?("Слушаю...")
-        resetAndStartListening()
+        // Ставим микрофон на паузу на время перевода и озвучки, чтобы не перехватить аудиосессию
+        isBusyTranslating = true
+        cleanUpEngine()
+        onLive?("Перевожу...")
         
         let targetLangName = isRuToEn ? "English" : "Russian"
         let sl = isRuToEn ? "ru" : "en"
@@ -154,6 +170,23 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 self.onDone?(phrase, translated)
                 self.speak(text: translated, language: voiceLang)
+            }
+        }
+    }
+    
+    // Как только озвучка завершилась — автоматически включаем микрофон для следующей фразы
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            if self.isRunning {
+                self.resetAndStartListening()
+            }
+        }
+    }
+    
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            if self.isRunning {
+                self.resetAndStartListening()
             }
         }
     }
@@ -218,20 +251,28 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
             URLQueryItem(name: "dt", value: "t"),
             URLQueryItem(name: "q", value: text)
         ]
-        guard let url = components.url else { return }
+        guard let url = components.url else {
+            DispatchQueue.main.async { if self.isRunning { self.resetAndStartListening() } }
+            return
+        }
         
         var req = URLRequest(url: url)
         req.timeoutInterval = 3.0
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
         
-        URLSession.shared.dataTask(with: req) { data, _, _ in
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let self = self else { return }
             if let data = data,
                let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
                let sentences = json.first as? [[Any]] {
                 let translated = sentences.compactMap { $0.first as? String }.joined()
                 if !translated.isEmpty {
                     completion(translated)
+                    return
                 }
+            }
+            DispatchQueue.main.async {
+                if self.isRunning { self.resetAndStartListening() }
             }
         }.resume()
     }
@@ -242,7 +283,7 @@ final class LiveTranslatorManager: NSObject, ObservableObject {
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = 0.70
+        utterance.rate = 0.35
         synthesizer.speak(utterance)
     }
 }
