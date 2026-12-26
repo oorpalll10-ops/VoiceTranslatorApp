@@ -6,8 +6,8 @@ workflows:
     scripts:
       - name: Setup .NET 10
         script: |
-          curl -sSL https://dot.net | bash /dev/stdin --channel 10.0
-          export PATH="$HOME/.dotnet:$PATH"
+          curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
+          bash dotnet-install.sh --channel 10.0
       - name: Install MAUI iOS workload
         script: |
           export PATH="$HOME/.dotnet:$PATH"
