@@ -21,7 +21,7 @@ workflows:
           export PATH="$HOME/.dotnet:$PATH"
           export DOTNET_ROOT="$HOME/.dotnet"
           dotnet restore VoiceTranslatorApp/VoiceTranslatorApp.csproj -r ios-arm64 -p:TargetFrameworks=net10.0-ios
-          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore -p:TargetFrameworks=net10.0-ios /p:BuildIpa=true /p:EnableCodeSigning=false /p:ValidateXcodeVersion=false
+          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore -p:TargetFrameworks=net10.0-ios /p:BuildIpa=true /p:EnableCodeSigning=false /p:ValidateXcodeVersion=false /p:UseInterpreter=true /p:MtouchLink=None
           find VoiceTranslatorApp/bin/Release -name "*.ipa" -exec cp {} VoiceTranslatorApp.ipa \;
     artifacts:
       - VoiceTranslatorApp.ipa
