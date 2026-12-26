@@ -127,7 +127,7 @@ struct ContentView: View {
     }
 }
 
-class SpeechManager: ObservableObject {
+final class SpeechManager: ObservableObject {
     private let audioEngine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -135,7 +135,7 @@ class SpeechManager: ObservableObject {
     
     func requestPermissions(completion: @escaping (Bool) -> Void) {
         SFSpeechRecognizer.requestAuthorization { status in
-            AVAudioApplication.requestRecordPermission { micGranted in
+            AVAudioSession.sharedInstance().requestRecordPermission { micGranted in
                 DispatchQueue.main.async {
                     completion(status == .authorized && micGranted)
                 }
@@ -188,7 +188,7 @@ class SpeechManager: ObservableObject {
         
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.rate = AVSpeechUtterance.defaultSpeechRate
         synthesizer.speak(utterance)
     }
 }
