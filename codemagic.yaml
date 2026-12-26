@@ -18,12 +18,10 @@ workflows:
       - name: Build and Package IPA
         script: |
           set -e
-          XCODE_26=$(ls -d /Applications/Xcode*26*.app | head -n 1)
-          sudo xcode-select -s "$XCODE_26"
           export PATH="$HOME/.dotnet:$PATH"
           export DOTNET_ROOT="$HOME/.dotnet"
           dotnet restore VoiceTranslatorApp/VoiceTranslatorApp.csproj -r ios-arm64 -p:TargetFrameworks=net10.0-ios
-          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore -p:TargetFrameworks=net10.0-ios /p:ArchiveOnBuild=false /p:EnableCodeSigning=false
+          dotnet publish VoiceTranslatorApp/VoiceTranslatorApp.csproj -f net10.0-ios -c Release -r ios-arm64 --no-restore -p:TargetFrameworks=net10.0-ios /p:ArchiveOnBuild=false /p:EnableCodeSigning=false /p:_XcodeVersionCheck=false
           mkdir -p Payload
           cp -r VoiceTranslatorApp/bin/Release/net10.0-ios/ios-arm64/VoiceTranslatorApp.app Payload/
           zip -r VoiceTranslatorApp.ipa Payload
